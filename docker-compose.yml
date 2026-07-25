@@ -1,0 +1,22 @@
+services:
+  fileshare:
+    build: .
+    image: file-sharing
+    container_name: file-sharing
+    ports:
+      - "8080:8080"
+    environment:
+      # Admin dashboard key. Override before deploying; if unset, the server
+      # generates a random key and prints it to the logs on startup.
+      FILESHARE_ADMIN_KEY: "${FILESHARE_ADMIN_KEY:-change-me}"
+      # Shared root inside the container (backed by the shared_root volume).
+      FILESHARE_ROOT: /data/shared_root
+    volumes:
+      # Persist the server's shared file root.
+      - shared_root:/data/shared_root
+      # Expose generated session reports on the host.
+      - ./reports:/app/reports
+    restart: unless-stopped
+
+volumes:
+  shared_root:

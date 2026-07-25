@@ -151,6 +151,47 @@ platform** (prints the exact run command + client/admin URLs + an admin key,
 without blocking) and **Run platform self-test**, and still offers the legacy
 TCP handshake demo, run commands, protocol reference, reports, and system stats.
 
+## Running with Docker
+
+The coordinator server ships with a production container image (`python:3.12-slim`
++ **gunicorn**, non-root user). The application factory `create_app()` is served by
+a **single** gunicorn worker with threads — the server keeps all coordination state
+in-process, so it must not be scaled to multiple workers; threads handle concurrent
+requests and the long-lived SSE streams.
+
+```bash
+# Build
+docker build -t file-sharing .
+
+# Run with docker compose (recommended) — publishes the app on :8080
+FILESHARE_ADMIN_KEY=my-secret-key docker compose up -d
+
+#   Client web app:   http://localhost:8080/
+#   Admin dashboard:  http://localhost:8080/admin   (key = FILESHARE_ADMIN_KEY)
+```
+
+Compose publishes port **8080**, persists the server's shared file root in the
+named `shared_root` volume (mounted at `/data/shared_root`), and bind-mounts
+`./reports` for generated session reports. Set `FILESHARE_ADMIN_KEY` to pin the
+admin key; if unset, the server generates a random key and prints it to the
+container logs (`docker compose logs fileshare`).
+
+To run the image directly without compose:
+
+```bash
+docker run --rm -p 8080:8080 \
+    -e FILESHARE_ADMIN_KEY=my-secret-key \
+    -v fileshare_shared_root:/data/shared_root \
+    -v "$(pwd)/reports:/app/reports" \
+    file-sharing
+```
+
+> **Note:** the UDP LAN discovery beacon does not cross a bridged Docker network;
+> point clients at the published `http://<host>:8080` explicitly (e.g.
+> `fileshare_client.py --server http://<host>:8080`). Docker here provides
+> reproducible runtime dependencies and a non-root, isolated process — not a
+> substitute for network-level access control on an untrusted LAN.
+
 ## REST API
 
 JSON over HTTP. Client auth via the `X-Client-Token` header (or `?token=` /
