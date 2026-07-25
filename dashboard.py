@@ -401,9 +401,10 @@ def loopback_self_test(payload_kb=64, verbose_server=False):
         dash = Server_Dashboard(ServerIP="127.0.0.1", ServerPort=port,
                                 verbose=verbose_server)
         try:
-            result["verified"] = dash.verify_connection(conn, addr)
-            result["app"] = dash.ConnClientInfo.get("User Application")
-            result["user_id"] = dash.ConnClientInfo.get("User ID")
+            conn_info = dash.verify_connection(conn, addr)
+            result["verified"] = conn_info is not False
+            result["app"] = conn_info.get("User Application") if conn_info else None
+            result["user_id"] = conn_info.get("User ID") if conn_info else None
             if result.get("app") == "sender":
                 dest, n = file_transfer.recv_file(conn, recv_dir)
                 result["dest"], result["received"] = dest, n

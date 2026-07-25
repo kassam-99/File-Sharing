@@ -22,7 +22,7 @@ Wire contract (JSON over HTTP; auth via the ``X-Client-Token`` header or a
   POST /api/register        {name}                 -> {client_id, token, name}
   POST /api/heartbeat                               -> {ok, server_time}
   POST /api/logout                                  -> {ok}
-  GET  /api/peers                                   -> {peers:[...], self}
+  GET  /api/peers                                   -> {peers:[...], self_id}
   GET  /api/files?path=                             -> {path, parent, entries:[...]}
   GET  /api/download?path=                          -> file (attachment)
   POST /api/upload           (multipart file,path=) -> {ok, name, size}
@@ -89,6 +89,11 @@ DISCOVERY_MAGIC = "FILESHARE_V1"
 
 # A client is considered offline after this many seconds without a heartbeat.
 CLIENT_TIMEOUT = 30.0
+
+# Terminal transfer records (delivered/rejected/cancelled) are evicted this many
+# seconds after creation so a long-running server's transfers dict cannot grow
+# without bound.
+TRANSFER_RETENTION = 3600.0
 
 
 def _now() -> float:
@@ -160,13 +165,29 @@ class ShareState:
             self._broadcast_peer_update()
 
     def prune(self) -> None:
-        """Drop clients that have not been seen within CLIENT_TIMEOUT."""
+        """Drop clients that have not been seen within CLIENT_TIMEOUT and
+        reclaim the transfer state they would otherwise leak."""
         cutoff = _now() - CLIENT_TIMEOUT
         with self._lock:
             stale = [cid for cid, r in self.clients.items() if r["last_seen"] < cutoff]
             for cid in stale:
                 self.clients.pop(cid, None)
                 self._events.pop(cid, None)
+                # A client that disconnects without acting on its pending
+                # offers would otherwise keep their spool files on disk
+                # forever. Discard those payloads and drop the records.
+                for tid, rec in list(self.transfers.items()):
+                    if rec["target_id"] == cid and rec["status"] in ("pending", "approved"):
+                        self._discard_spool(rec)
+                        self.transfers.pop(tid, None)
+            # Evict terminal transfer records past the retention window so the
+            # transfers dict cannot grow without bound.
+            term_cutoff = _now() - TRANSFER_RETENTION
+            for tid, rec in list(self.transfers.items()):
+                if rec["status"] in ("rejected", "cancelled", "delivered") \
+                        and rec["created_at"] < term_cutoff:
+                    self._discard_spool(rec)
+                    self.transfers.pop(tid, None)
             if stale:
                 self._broadcast_peer_update()
 
@@ -211,11 +232,15 @@ class ShareState:
 
     # -- transfers ---------------------------------------------------------
     def create_transfer(self, sender_id, sender_name, target_id, filename, data: bytes, kind: str) -> dict:
+        tid = uuid.uuid4().hex[:16]
+        spool_path = os.path.join(self.spool, tid)
+        # Write the (potentially multi-hundred-MB) payload to disk *outside* the
+        # lock. Holding the global coordination lock across a large disk write
+        # would stall heartbeats, peer lists, other transfers, and SSE
+        # broadcasts for the whole duration of every offer.
+        with open(spool_path, "wb") as fh:
+            fh.write(data)
         with self._lock:
-            tid = uuid.uuid4().hex[:16]
-            spool_path = os.path.join(self.spool, tid)
-            with open(spool_path, "wb") as fh:
-                fh.write(data)
             rec = {
                 "id": tid,
                 "sender_id": sender_id,

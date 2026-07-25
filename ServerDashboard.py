@@ -58,18 +58,38 @@ class Server_Dashboard(UserHandler):
             # ClientConn: <socket.socket fd=6, family=2, type=1, proto=0, laddr=('192.168.1.121', 8000), raddr=('192.168.1.121', 42952)>
             # ClientInfo: ('192.168.1.121', 42952)
             
-            if self.verify_connection(ClientConn, ClientInfo) == True:
+            # verify_connection returns the per-connection record (or False).
+            # Use that local value -- never a shared instance attribute -- so
+            # concurrent client threads cannot clobber each other's negotiated
+            # application/user.
+            conn_info = self.verify_connection(ClientConn, ClientInfo)
+            if conn_info:
                 self.Logger_server_Dashboard.LogsMessages(f"[+] Connection Established with {ClientInfo}", message_type="info", verbose=self.verbose)
 
                 # A client whose negotiated application is "sender" now
                 # uploads a file; receive it with the length-prefixed protocol.
-                application = self.ConnClientInfo.get("User Application")
+                application = conn_info.get("User Application")
                 if application == "sender":
                     dest_path, received = file_transfer.recv_file(ClientConn, RECEIVED_DIR)
                     self.Logger_server_Dashboard.LogsMessages(
                         f"[+] Received file '{dest_path}' ({received} bytes) from {ClientInfo}",
                         message_type="info", verbose=self.verbose
                     )
+                else:
+                    # The legacy TCP server only ingests uploads ("sender"); it
+                    # does not serve files to a client that connected as a
+                    # "receiver" (or any other application). Rather than leaving
+                    # such a client blocked on recv until it times out, log the
+                    # unsupported request and close the connection promptly.
+                    self.Logger_server_Dashboard.LogsMessages(
+                        f"[!] Application '{application}' is not served by the legacy TCP server; "
+                        f"closing connection with {ClientInfo}",
+                        message_type="warning", verbose=self.verbose
+                    )
+                    try:
+                        ClientConn.close()
+                    except OSError:
+                        pass
 
 
         except Exception as e:

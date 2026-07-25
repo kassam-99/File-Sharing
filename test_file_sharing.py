@@ -185,9 +185,10 @@ def test_handshake_and_transfer_loopback(tmp_path):
     def serve():
         conn, addr = listener.accept()
         dash = Server_Dashboard(ServerIP="127.0.0.1", ServerPort=port, verbose=False)
-        result["verified"] = dash.verify_connection(conn, addr)
-        result["app"] = dash.ConnClientInfo.get("User Application")
-        result["user_id"] = dash.ConnClientInfo.get("User ID")
+        conn_info = dash.verify_connection(conn, addr)
+        result["verified"] = conn_info is not False
+        result["app"] = conn_info.get("User Application") if conn_info else None
+        result["user_id"] = conn_info.get("User ID") if conn_info else None
         if result["app"] == "sender":
             dest, n = file_transfer.recv_file(conn, str(tmp_path / "srv"))
             result["dest"], result["n"] = dest, n

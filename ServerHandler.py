@@ -204,13 +204,21 @@ class UserHandler(Server_Functions):
             timestamp = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
 
-            # Step 8: Process connection details and store them
+            # Step 8: Process connection details and store them.
+            #
+            # StartServer() serves every client on its own thread against a
+            # single shared Server_Dashboard instance. Stashing the negotiated
+            # record on the instance attribute self.ConnClientInfo would let one
+            # connection clobber another's application/user, so we build the
+            # record for THIS connection in a *local* dict and return it. The
+            # caller uses the returned value; nothing per-connection is shared
+            # on the instance across threads.
             is_duplicate = None
             for client in self.ConnClient:
                 if client.get("User ID") == user_id:
                     is_duplicate = client
                     break
-            
+
             if is_duplicate:
                 self.Logger_server_UserHandler.LogsMessages(
                     f"[!] Duplicate user detected:"
@@ -230,32 +238,36 @@ class UserHandler(Server_Functions):
                     f"\n    - User Port: {user_data[1]}",
                     message_type="warning", verbose=self.verbose
                 )
-                
+                user_no = is_duplicate.get("User No.")
             else:
                 self.order += 1
-                self.ConnClientInfo = {
-                    # User Information
-                    "User No.": self.order,
-                    "User Status": self.user_status_code[user_type_init_request], # e.g., "authorized access", "unauthorized access", "blocked User"
-                    "User ID": user_id,
-                    "Username": "user",
-                    "User IP": user_data[0],
-                    "User Port": user_data[1],
-                    
-                    # Connection Details
-                    "Connected Time": timestamp,
-                    "Connection Command": self.user_status_code[command],         # Values from user_status_code (e.g., "connect", "disconnect")
-                    "User Type": self.user_status_code[user_type_init_request],   # e.g., "server", "admin", "client"
-                    "User Application": self.user_status_code[user_applications], # e.g., "all", "browser", "receiver", "sender"
-                     
-                    # Connection and Network Status
-                    "Connection Status": self.user_status_code[0x0D],             # Values from user_status_code connection statuses (e.g., "Connection established")
-                }
-                self.ConnClient.append(self.ConnClientInfo)
-                self.Logger_server_UserHandler.LogsMessages(self.ConnClientInfo, message_type="info", verbose=self.verbose)
-    
-            return True
-    
+                user_no = self.order
+
+            conn_info = {
+                # User Information
+                "User No.": user_no,
+                "User Status": self.user_status_code[user_type_init_request], # e.g., "authorized access", "unauthorized access", "blocked User"
+                "User ID": user_id,
+                "Username": "user",
+                "User IP": user_data[0],
+                "User Port": user_data[1],
+
+                # Connection Details
+                "Connected Time": timestamp,
+                "Connection Command": self.user_status_code[command],         # Values from user_status_code (e.g., "connect", "disconnect")
+                "User Type": self.user_status_code[user_type_init_request],   # e.g., "server", "admin", "client"
+                "User Application": self.user_status_code[user_applications], # e.g., "all", "browser", "receiver", "sender"
+
+                # Connection and Network Status
+                "Connection Status": self.user_status_code[0x0D],             # Values from user_status_code connection statuses (e.g., "Connection established")
+            }
+
+            if not is_duplicate:
+                self.ConnClient.append(conn_info)
+                self.Logger_server_UserHandler.LogsMessages(conn_info, message_type="info", verbose=self.verbose)
+
+            return conn_info
+
         except Exception as e:
             self.Logger_server_UserHandler.LogsMessages(
                 f"[!] Error verifying connection: {e}",
