@@ -1,0 +1,61 @@
+# --- Python bytecode / caches ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# --- Virtual environments ---
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# --- Test / tooling caches ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+
+# --- Editor / IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# --- Logs (all runtime logs) ---
+*.log
+main.log
+
+# --- Runtime log directories (created on demand by server_logs.py) ---
+CustomLogs/
+ExxxxampleLogger/
+FileServer/
+ReceivedFiles/
+
+# --- Generated session reports (created on demand) ---
+reports/*
+!reports/.gitkeep
+
+# --- Server shared root: keep the directory, never publish uploaded/shared files ---
+shared_root/*
+!shared_root/.gitkeep
+
+# --- Static assets: keep the directory, ignore any locally dropped files ---
+# (templates/ is committed in full; static/ holds only the .gitkeep for now)
+
+# --- Transfer spool (temp dirs) ---
+fileshare_spool_*/
+fs_spool_*/
+fs_root_*/
+fs_work_*/
+
+# --- OS / misc ---
+Thumbs.db

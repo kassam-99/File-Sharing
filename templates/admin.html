@@ -1,0 +1,743 @@
+<title>File Sharing — Admin Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#0d1117; --bg2:#161b22; --panel:#161b22; --panel2:#1c2330;
+    --border:#293241; --border2:#30394a;
+    --text:#e6edf3; --muted:#8b98a9; --faint:#5b6773;
+    --accent:#4c9aff; --accent2:#2f6fd6;
+    --green:#3fb950; --amber:#d29922; --red:#f85149; --blue:#58a6ff; --gray:#6e7681;
+    --shadow:0 8px 24px rgba(0,0,0,.4);
+    --radius:12px;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:var(--sans); background:var(--bg); color:var(--text);
+    line-height:1.45; font-size:14px; min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent)}
+  button{font-family:inherit}
+  code,.mono{font-family:var(--mono)}
+
+  /* ---------- Lock screen ---------- */
+  #lock{
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(1200px 800px at 50% -10%, #17202e 0%, var(--bg) 60%);
+    padding:24px; z-index:50;
+  }
+  .lockcard{
+    background:var(--panel); border:1px solid var(--border); border-radius:16px;
+    box-shadow:var(--shadow); padding:32px; width:100%; max-width:400px; text-align:center;
+  }
+  .lockcard .glyph{font-size:40px; line-height:1}
+  .lockcard h1{font-size:20px; margin:14px 0 4px}
+  .lockcard p{color:var(--muted); margin:0 0 20px; font-size:13px}
+  .field{display:flex; flex-direction:column; gap:6px; text-align:left; margin-bottom:14px}
+  .field label{font-size:12px; color:var(--muted); font-weight:600; letter-spacing:.02em}
+  input[type=text],input[type=password],select{
+    background:var(--bg2); border:1px solid var(--border2); color:var(--text);
+    border-radius:9px; padding:10px 12px; font-size:14px; width:100%; outline:none;
+    transition:border-color .15s, box-shadow .15s;
+  }
+  input:focus,select:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(76,154,255,.18)}
+  .btn{
+    background:var(--accent2); color:#fff; border:1px solid transparent; border-radius:9px;
+    padding:10px 16px; font-size:14px; font-weight:600; cursor:pointer;
+    transition:background .15s, opacity .15s; display:inline-flex; align-items:center;
+    gap:7px; justify-content:center;
+  }
+  .btn:hover{background:#3a7ee0}
+  .btn:disabled{opacity:.5; cursor:not-allowed}
+  .btn.full{width:100%}
+  .btn.ghost{background:transparent; border-color:var(--border2); color:var(--text)}
+  .btn.ghost:hover{background:var(--panel2)}
+  .btn.danger{background:transparent; border-color:rgba(248,81,73,.4); color:var(--red); padding:5px 12px; font-weight:600; font-size:12.5px}
+  .btn.danger:hover{background:rgba(248,81,73,.12)}
+  .btn.sm{padding:7px 13px; font-size:13px}
+  .lockerr{color:var(--red); font-size:13px; min-height:18px; margin-top:2px; text-align:left}
+
+  /* ---------- Shell ---------- */
+  #app{display:none; max-width:1280px; margin:0 auto; padding:20px 20px 60px}
+  header.top{
+    display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+    padding:14px 18px; background:var(--panel); border:1px solid var(--border);
+    border-radius:var(--radius); margin-bottom:20px;
+  }
+  header.top .brand{display:flex; align-items:center; gap:11px; margin-right:auto}
+  header.top .logo{
+    width:38px; height:38px; border-radius:10px; display:grid; place-items:center;
+    background:linear-gradient(135deg,#2f6fd6,#4c9aff); font-size:20px; flex:none;
+  }
+  header.top h1{font-size:16px; margin:0; font-weight:700}
+  header.top .sub{font-size:12px; color:var(--muted)}
+  .pill{
+    display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600;
+    padding:5px 11px; border-radius:999px; border:1px solid var(--border2); color:var(--muted);
+    background:var(--bg2);
+  }
+  .pill .dot{width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 0 3px rgba(63,185,80,.15)}
+  .pill.stale .dot{background:var(--amber); box-shadow:0 0 0 3px rgba(210,153,34,.15)}
+  .pill.err .dot{background:var(--red); box-shadow:0 0 0 3px rgba(248,81,73,.15)}
+
+  /* ---------- Grid & panels ---------- */
+  .grid{display:grid; grid-template-columns:repeat(12,1fr); gap:20px}
+  .panel{
+    background:var(--panel); border:1px solid var(--border); border-radius:var(--radius);
+    padding:0; overflow:hidden; display:flex; flex-direction:column; min-width:0;
+  }
+  .panel > .head{
+    display:flex; align-items:center; gap:10px; padding:14px 18px;
+    border-bottom:1px solid var(--border);
+  }
+  .panel .head h2{font-size:14px; margin:0; font-weight:700; display:flex; align-items:center; gap:8px}
+  .panel .head .count{
+    font-size:11.5px; color:var(--muted); background:var(--bg2); border:1px solid var(--border2);
+    padding:2px 8px; border-radius:999px; font-weight:600;
+  }
+  .panel .head .spacer{margin-left:auto}
+  .panel .body{padding:16px 18px; flex:1; min-width:0}
+  .panel .body.flush{padding:0}
+
+  .col-8{grid-column:span 8} .col-6{grid-column:span 6}
+  .col-5{grid-column:span 5} .col-7{grid-column:span 7}
+  .col-4{grid-column:span 4} .col-12{grid-column:span 12}
+  @media(max-width:900px){
+    .grid{grid-template-columns:1fr}
+    .col-8,.col-6,.col-5,.col-7,.col-4,.col-12{grid-column:auto}
+  }
+
+  /* ---------- Tables ---------- */
+  .tablewrap{overflow-x:auto}
+  table{width:100%; border-collapse:collapse; font-size:13px; min-width:520px}
+  thead th{
+    text-align:left; font-size:11px; letter-spacing:.04em; text-transform:uppercase;
+    color:var(--faint); font-weight:700; padding:10px 14px; border-bottom:1px solid var(--border);
+    background:var(--bg2); position:sticky; top:0; white-space:nowrap;
+  }
+  tbody td{padding:11px 14px; border-bottom:1px solid var(--border); vertical-align:middle}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:rgba(255,255,255,.02)}
+  td .name{font-weight:600}
+  td .id{font-family:var(--mono); font-size:11.5px; color:var(--faint)}
+  td .ip{font-family:var(--mono); font-size:12px; color:var(--muted)}
+  .empty{padding:34px 18px; text-align:center; color:var(--faint); font-size:13px}
+
+  /* ---------- Badges ---------- */
+  .badge{
+    display:inline-flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700;
+    padding:3px 9px; border-radius:999px; white-space:nowrap; text-transform:capitalize;
+  }
+  .badge .d{width:7px; height:7px; border-radius:50%}
+  .b-online{color:var(--green); background:rgba(63,185,80,.12)} .b-online .d{background:var(--green)}
+  .b-offline{color:var(--gray); background:rgba(110,118,129,.14)} .b-offline .d{background:var(--gray)}
+  .b-pending{color:var(--amber); background:rgba(210,153,34,.13)} .b-pending .d{background:var(--amber)}
+  .b-approved{color:var(--blue); background:rgba(88,166,255,.13)} .b-approved .d{background:var(--blue)}
+  .b-delivered{color:var(--green); background:rgba(63,185,80,.13)} .b-delivered .d{background:var(--green)}
+  .b-rejected{color:var(--red); background:rgba(248,81,73,.13)} .b-rejected .d{background:var(--red)}
+  .b-cancelled{color:var(--gray); background:rgba(110,118,129,.14)} .b-cancelled .d{background:var(--gray)}
+  .kind{font-size:11px; color:var(--muted); font-family:var(--mono)}
+
+  /* ---------- Storage gauge ---------- */
+  .gauge-row{display:flex; gap:20px; align-items:center; flex-wrap:wrap}
+  .ring{position:relative; width:132px; height:132px; flex:none}
+  .ring svg{transform:rotate(-90deg)}
+  .ring .val{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+  }
+  .ring .val .pct{font-size:26px; font-weight:800}
+  .ring .val .lbl{font-size:11px; color:var(--muted); letter-spacing:.03em}
+  .storage-meta{flex:1; min-width:190px; display:flex; flex-direction:column; gap:12px}
+  .stat{display:flex; flex-direction:column; gap:2px}
+  .stat .k{font-size:11px; color:var(--faint); text-transform:uppercase; letter-spacing:.04em; font-weight:700}
+  .stat .v{font-size:15px; font-weight:700}
+  .stat .v small{font-weight:500; color:var(--muted); font-size:12px}
+  .bar{height:8px; border-radius:999px; background:var(--bg2); overflow:hidden; border:1px solid var(--border2)}
+  .bar > i{display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#3fb950,#4c9aff); transition:width .5s}
+  .bar > i.warn{background:linear-gradient(90deg,#d29922,#f85149)}
+  .rootpath{
+    font-family:var(--mono); font-size:12px; color:var(--muted); word-break:break-all;
+    background:var(--bg2); border:1px solid var(--border2); padding:8px 11px; border-radius:8px;
+  }
+  .miniStats{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:4px}
+  .miniStats .cell{background:var(--bg2); border:1px solid var(--border2); border-radius:9px; padding:10px 12px}
+
+  /* ---------- Permissions ---------- */
+  .perm{display:flex; align-items:center; gap:12px; padding:12px 4px; border-bottom:1px solid var(--border)}
+  .perm:last-child{border-bottom:none}
+  .perm .txt{flex:1; min-width:0}
+  .perm .txt .t{font-weight:600; font-size:13.5px}
+  .perm .txt .d{font-size:12px; color:var(--muted)}
+  .switch{position:relative; width:44px; height:25px; flex:none}
+  .switch input{opacity:0; width:0; height:0; position:absolute}
+  .switch .track{
+    position:absolute; inset:0; border-radius:999px; background:var(--border2);
+    cursor:pointer; transition:background .18s; border:1px solid transparent;
+  }
+  .switch .track::before{
+    content:""; position:absolute; width:19px; height:19px; border-radius:50%;
+    background:#fff; top:2px; left:2px; transition:transform .18s; box-shadow:0 1px 3px rgba(0,0,0,.4);
+  }
+  .switch input:checked + .track{background:var(--green)}
+  .switch input:checked + .track::before{transform:translateX(19px)}
+  .switch input:focus-visible + .track{box-shadow:0 0 0 3px rgba(76,154,255,.4)}
+  .switch input:disabled + .track{opacity:.5; cursor:wait}
+
+  /* ---------- Push panel ---------- */
+  .pushform{display:flex; flex-direction:column; gap:14px}
+  .filepick{
+    border:1.5px dashed var(--border2); border-radius:10px; padding:16px; text-align:center;
+    background:var(--bg2); cursor:pointer; transition:border-color .15s, background .15s;
+  }
+  .filepick:hover{border-color:var(--accent); background:var(--panel2)}
+  .filepick.has{border-style:solid; border-color:var(--accent)}
+  .filepick .fi{font-size:22px}
+  .filepick .fn{font-size:13px; font-weight:600; margin-top:4px; word-break:break-all}
+  .filepick .fh{font-size:12px; color:var(--muted); margin-top:2px}
+  .hint{font-size:12px; color:var(--faint)}
+
+  /* ---------- Toasts ---------- */
+  #toasts{position:fixed; right:18px; bottom:18px; display:flex; flex-direction:column; gap:10px; z-index:80; max-width:340px}
+  .toast{
+    background:var(--panel2); border:1px solid var(--border2); border-left:3px solid var(--accent);
+    border-radius:9px; padding:11px 14px; box-shadow:var(--shadow); font-size:13px;
+    animation:slidein .2s ease; display:flex; gap:9px; align-items:flex-start;
+  }
+  .toast.ok{border-left-color:var(--green)} .toast.err{border-left-color:var(--red)}
+  .toast .ti{font-size:15px; line-height:1.2}
+  @keyframes slidein{from{opacity:0; transform:translateY(8px)}to{opacity:1; transform:none}}
+
+  .relnow{font-variant-numeric:tabular-nums}
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+
+<!-- ===================== LOCK SCREEN ===================== -->
+<div id="lock">
+  <form class="lockcard" id="lockForm" autocomplete="off">
+    <div class="glyph" aria-hidden="true">🔒</div>
+    <h1>Admin Dashboard</h1>
+    <p>Enter the administrator key to manage the File Sharing platform.</p>
+    <div class="field">
+      <label for="keyInput">Admin key</label>
+      <input type="password" id="keyInput" placeholder="X-Admin-Key" autocomplete="off" spellcheck="false" required>
+    </div>
+    <button class="btn full" type="submit" id="unlockBtn">Unlock</button>
+    <div class="lockerr" id="lockErr" role="alert" aria-live="polite"></div>
+  </form>
+</div>
+
+<!-- ===================== APP ===================== -->
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">📡</div>
+      <div>
+        <h1>File Sharing — Admin</h1>
+        <div class="sub" id="serverSub">coordinator dashboard</div>
+      </div>
+    </div>
+    <span class="pill" id="statusPill"><span class="dot"></span><span id="statusTxt">live</span></span>
+    <button class="btn ghost sm" id="refreshBtn" title="Refresh now">↻ Refresh</button>
+    <button class="btn ghost sm" id="lockBtn" title="Lock dashboard">🔒 Lock</button>
+  </header>
+
+  <div class="grid">
+    <!-- Clients -->
+    <section class="panel col-8">
+      <div class="head">
+        <h2>👥 Connected Clients</h2>
+        <span class="count" id="clientsCount">0</span>
+        <span class="spacer"></span>
+        <span class="hint" id="clientsUpdated"></span>
+      </div>
+      <div class="body flush">
+        <div class="tablewrap">
+          <table>
+            <thead><tr>
+              <th>Name</th><th>ID</th><th>IP</th><th>Status</th><th>Connected</th><th>Last seen</th><th></th>
+            </tr></thead>
+            <tbody id="clientsBody"><tr><td colspan="7" class="empty">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Storage -->
+    <section class="panel col-4">
+      <div class="head"><h2>💾 Storage</h2></div>
+      <div class="body">
+        <div class="gauge-row">
+          <div class="ring">
+            <svg width="132" height="132" viewBox="0 0 132 132">
+              <circle cx="66" cy="66" r="56" fill="none" stroke="var(--bg2)" stroke-width="12"/>
+              <circle id="ringArc" cx="66" cy="66" r="56" fill="none" stroke="var(--accent)"
+                      stroke-width="12" stroke-linecap="round"
+                      stroke-dasharray="351.86" stroke-dashoffset="351.86"/>
+            </svg>
+            <div class="val"><div class="pct" id="diskPct">–</div><div class="lbl">disk used</div></div>
+          </div>
+          <div class="storage-meta">
+            <div class="stat"><span class="k">Used / Total</span>
+              <span class="v" id="diskUsed">–</span></div>
+            <div class="bar"><i id="diskBar" style="width:0%"></i></div>
+            <div class="stat"><span class="k">Free</span><span class="v" id="diskFree">–</span></div>
+          </div>
+        </div>
+        <div class="miniStats">
+          <div class="cell stat"><span class="k">Shared files</span><span class="v" id="sharedFiles">–</span></div>
+          <div class="cell stat"><span class="k">Shared size</span><span class="v" id="sharedBytes">–</span></div>
+        </div>
+        <div style="margin-top:14px" class="stat">
+          <span class="k">Shared root</span>
+          <div class="rootpath" id="rootPath">–</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Transfers -->
+    <section class="panel col-7">
+      <div class="head">
+        <h2>🔄 Transfers</h2>
+        <span class="count" id="transfersCount">0</span>
+        <span class="spacer"></span>
+        <span class="hint" id="transfersUpdated"></span>
+      </div>
+      <div class="body flush">
+        <div class="tablewrap">
+          <table>
+            <thead><tr>
+              <th>Sender → Target</th><th>File</th><th>Size</th><th>Kind</th><th>Status</th><th>Created</th>
+            </tr></thead>
+            <tbody id="transfersBody"><tr><td colspan="6" class="empty">Loading…</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="col-5" style="display:flex; flex-direction:column; gap:20px">
+      <!-- Permissions -->
+      <section class="panel">
+        <div class="head"><h2>⚙️ Permissions</h2></div>
+        <div class="body" id="permsBody">
+          <div class="empty">Loading…</div>
+        </div>
+      </section>
+
+      <!-- Server push -->
+      <section class="panel">
+        <div class="head"><h2>📤 Server Push</h2></div>
+        <div class="body">
+          <form class="pushform" id="pushForm">
+            <div class="field">
+              <label for="pushTarget">Target client</label>
+              <select id="pushTarget" required></select>
+            </div>
+            <div class="filepick" id="filePick" tabindex="0" role="button" aria-label="Choose a file to push">
+              <div class="fi" aria-hidden="true">📎</div>
+              <div class="fn" id="fileName">Choose a file…</div>
+              <div class="fh" id="fileHint">Click to select — client must approve.</div>
+            </div>
+            <input type="file" id="pushFile" class="visually-hidden">
+            <button class="btn full" type="submit" id="pushBtn" disabled>Push to client</button>
+            <div class="hint">The file is held on the server and delivered only after the client approves it.</div>
+          </form>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+(function(){
+  "use strict";
+  var KEY_LS = "fileshare_admin_key";
+  var adminKey = localStorage.getItem(KEY_LS) || "";
+  var pollTimer = null;
+  var POLL_MS = 3000;
+  var pushSelected = null;      // preserve dropdown selection across refreshes
+  var lastClients = [];         // cache for push dropdown & kick names
+
+  // ---------- helpers ----------
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+
+  function human(n){
+    n = Number(n)||0;
+    if(n < 1024) return n + " B";
+    var u = ["KB","MB","GB","TB","PB"], i = -1;
+    do { n /= 1024; i++; } while(n >= 1024 && i < u.length-1);
+    return (n>=100?n.toFixed(0):n.toFixed(1)) + " " + u[i];
+  }
+  function fmtCount(n){ return (Number(n)||0).toLocaleString(); }
+
+  function relTime(iso){
+    if(!iso) return "—";
+    var t = Date.parse(iso); if(isNaN(t)) return esc(iso);
+    var s = Math.round((Date.now()-t)/1000);
+    if(s < 0) s = 0;
+    if(s < 5) return "just now";
+    if(s < 60) return s + "s ago";
+    var m = Math.floor(s/60); if(m < 60) return m + "m ago";
+    var h = Math.floor(m/60); if(h < 24) return h + "h ago";
+    var d = Math.floor(h/24); return d + "d ago";
+  }
+  function absTime(iso){
+    if(!iso) return "";
+    var t = Date.parse(iso); if(isNaN(t)) return esc(iso);
+    return new Date(t).toLocaleString();
+  }
+
+  function toast(msg, kind){
+    var el = document.createElement("div");
+    el.className = "toast " + (kind||"");
+    var icon = kind==="err" ? "⚠️" : kind==="ok" ? "✅" : "ℹ️";
+    el.innerHTML = '<span class="ti">'+icon+'</span><span>'+esc(msg)+'</span>';
+    $("toasts").appendChild(el);
+    setTimeout(function(){
+      el.style.transition="opacity .3s, transform .3s";
+      el.style.opacity="0"; el.style.transform="translateY(8px)";
+      setTimeout(function(){ el.remove(); }, 320);
+    }, kind==="err" ? 6000 : 3200);
+  }
+
+  function setStatus(state, txt){
+    var p = $("statusPill");
+    p.className = "pill" + (state==="err"?" err":state==="stale"?" stale":"");
+    $("statusTxt").textContent = txt;
+  }
+
+  // ---------- API ----------
+  // Returns parsed JSON, or throws {status, message}. Wires X-Admin-Key.
+  function api(path, opts){
+    opts = opts || {};
+    opts.headers = opts.headers || {};
+    opts.headers["X-Admin-Key"] = adminKey;
+    return fetch(path, opts).then(function(res){
+      var ct = res.headers.get("content-type") || "";
+      var isJson = ct.indexOf("application/json") !== -1;
+      var body = isJson ? res.json() : res.text();
+      return body.then(function(data){
+        if(!res.ok){
+          var msg = (isJson && data && data.error) ? data.error
+                    : (typeof data === "string" && data) ? data
+                    : ("HTTP " + res.status);
+          var e = new Error(msg); e.status = res.status; throw e;
+        }
+        return data;
+      });
+    });
+  }
+
+  // ---------- Lock / unlock ----------
+  function showLock(errMsg){
+    stopPolling();
+    $("app").style.display = "none";
+    $("lock").style.display = "flex";
+    $("lockErr").textContent = errMsg || "";
+    $("unlockBtn").disabled = false;
+    $("unlockBtn").textContent = "Unlock";
+    setTimeout(function(){ $("keyInput").focus(); }, 40);
+  }
+  function showApp(){
+    $("lock").style.display = "none";
+    $("app").style.display = "block";
+  }
+
+  function tryUnlock(key){
+    adminKey = key;
+    $("unlockBtn").disabled = true;
+    $("unlockBtn").textContent = "Checking…";
+    // verify the key against a cheap admin endpoint
+    return api("/api/admin/permissions").then(function(){
+      localStorage.setItem(KEY_LS, adminKey);
+      showApp();
+      startPolling();
+      loadPermissions();
+      toast("Unlocked — dashboard live", "ok");
+    }).catch(function(e){
+      if(e.status === 403){
+        showLock("Admin key rejected. Check the key printed by the server.");
+      } else {
+        showLock(e.message || "Could not reach the server.");
+      }
+    });
+  }
+
+  function doLock(){
+    localStorage.removeItem(KEY_LS);
+    adminKey = "";
+    $("keyInput").value = "";
+    showLock("");
+  }
+
+  // ---------- Renderers ----------
+  function renderClients(data){
+    var rows = (data && data.clients) || [];
+    lastClients = rows;
+    $("clientsCount").textContent = rows.length;
+    $("clientsUpdated").textContent = "updated " + new Date().toLocaleTimeString();
+    var tb = $("clientsBody");
+    if(!rows.length){
+      tb.innerHTML = '<tr><td colspan="7" class="empty">No clients connected.</td></tr>';
+    } else {
+      tb.innerHTML = rows.map(function(c){
+        var badge = c.online
+          ? '<span class="badge b-online"><span class="d"></span>online</span>'
+          : '<span class="badge b-offline"><span class="d"></span>offline</span>';
+        return '<tr>'
+          + '<td><div class="name">'+esc(c.name)+'</div></td>'
+          + '<td><span class="id">'+esc(c.id)+'</span></td>'
+          + '<td><span class="ip">'+esc(c.ip)+'</span></td>'
+          + '<td>'+badge+'</td>'
+          + '<td class="relnow" title="'+esc(absTime(c.connected_at))+'">'+esc(relTime(c.connected_at))+'</td>'
+          + '<td class="relnow" title="'+esc(absTime(c.last_seen))+'">'+esc(relTime(c.last_seen))+'</td>'
+          + '<td style="text-align:right"><button class="btn danger" data-kick="'+esc(c.id)+'" data-name="'+esc(c.name)+'">Kick</button></td>'
+          + '</tr>';
+      }).join("");
+    }
+    renderPushTargets(rows);
+  }
+
+  function renderTransfers(data){
+    var rows = (data && data.transfers) || [];
+    rows.sort(function(a,b){ return Date.parse(b.created_at)-Date.parse(a.created_at); });
+    $("transfersCount").textContent = rows.length;
+    $("transfersUpdated").textContent = "updated " + new Date().toLocaleTimeString();
+    var tb = $("transfersBody");
+    if(!rows.length){
+      tb.innerHTML = '<tr><td colspan="6" class="empty">No transfers yet.</td></tr>';
+      return;
+    }
+    tb.innerHTML = rows.map(function(t){
+      var st = String(t.status||"").toLowerCase();
+      var kind = t.kind === "server_push" ? "server&nbsp;push" : "p2p";
+      return '<tr>'
+        + '<td><span class="name">'+esc(t.sender_name)+'</span>'
+          + ' <span style="color:var(--faint)">→</span> '
+          + '<span class="name">'+esc(t.target_name)+'</span></td>'
+        + '<td style="word-break:break-all">'+esc(t.filename)+'</td>'
+        + '<td>'+esc(human(t.size))+'</td>'
+        + '<td><span class="kind">'+kind+'</span></td>'
+        + '<td><span class="badge b-'+esc(st)+'"><span class="d"></span>'+esc(st)+'</span></td>'
+        + '<td class="relnow" title="'+esc(absTime(t.created_at))+'">'+esc(relTime(t.created_at))+'</td>'
+        + '</tr>';
+    }).join("");
+  }
+
+  var RING_LEN = 351.86; // 2*pi*56
+  function renderStorage(s){
+    if(!s) return;
+    var pct = Number(s.disk_percent)||0;
+    $("diskPct").textContent = Math.round(pct) + "%";
+    $("ringArc").style.strokeDashoffset = (RING_LEN * (1 - pct/100)).toFixed(2);
+    $("ringArc").setAttribute("stroke", pct >= 90 ? "var(--red)" : pct >= 75 ? "var(--amber)" : "var(--accent)");
+    $("diskUsed").innerHTML = human(s.disk_used) + ' <small>/ ' + human(s.disk_total) + '</small>';
+    var bar = $("diskBar");
+    bar.style.width = pct + "%";
+    bar.className = pct >= 80 ? "warn" : "";
+    $("diskFree").textContent = human(s.disk_free) + " free";
+    $("sharedFiles").textContent = fmtCount(s.shared_files);
+    $("sharedBytes").textContent = human(s.shared_bytes);
+    $("rootPath").textContent = s.root || "—";
+  }
+
+  var PERM_DEFS = [
+    ["allow_browse",  "Browse", "List files in the shared root."],
+    ["allow_download","Download", "Download files from the server."],
+    ["allow_upload",  "Upload", "Upload files into the shared root."],
+    ["allow_p2p",     "Peer-to-peer", "Client-to-client file offers."]
+  ];
+  var currentPerms = null;
+  function renderPermissions(perms){
+    if(perms) currentPerms = perms;
+    var p = currentPerms;
+    var body = $("permsBody");
+    if(!p){ body.innerHTML = '<div class="empty">Loading…</div>'; return; }
+    body.innerHTML = PERM_DEFS.map(function(d){
+      var on = !!p[d[0]];
+      return '<div class="perm">'
+        + '<div class="txt"><div class="t">'+d[1]+'</div><div class="d">'+d[2]+'</div></div>'
+        + '<label class="switch"><input type="checkbox" data-perm="'+d[0]+'"'+(on?" checked":"")+'>'
+        + '<span class="track"></span></label>'
+        + '</div>';
+    }).join("");
+  }
+
+  function renderPushTargets(clients){
+    var sel = $("pushTarget");
+    var online = clients.filter(function(c){ return c.online; });
+    var prev = pushSelected || sel.value;
+    if(!online.length){
+      sel.innerHTML = '<option value="">No online clients</option>';
+      sel.disabled = true;
+    } else {
+      sel.disabled = false;
+      sel.innerHTML = online.map(function(c){
+        return '<option value="'+esc(c.id)+'">'+esc(c.name)+' — '+esc(c.ip)+'</option>';
+      }).join("");
+      // restore previous selection if still present
+      if(prev && online.some(function(c){ return c.id === prev; })) sel.value = prev;
+    }
+    pushSelected = sel.value;
+    updatePushBtn();
+  }
+
+  // ---------- Data loads ----------
+  function refreshAll(){
+    return Promise.all([
+      api("/api/admin/clients").then(renderClients),
+      api("/api/admin/transfers").then(renderTransfers),
+      api("/api/admin/storage").then(renderStorage)
+    ]).then(function(){
+      setStatus("live", "live");
+    }).catch(function(e){
+      if(e.status === 403){ showLock("Admin key was revoked or changed."); return; }
+      setStatus("err", "connection lost");
+      // don't spam toasts on every poll failure
+    });
+  }
+  function loadPermissions(){
+    return api("/api/admin/permissions").then(function(d){
+      renderPermissions(d.permissions);
+    }).catch(function(e){
+      if(e.status === 403){ showLock("Admin key was revoked or changed."); }
+    });
+  }
+
+  function startPolling(){
+    stopPolling();
+    refreshAll();
+    pollTimer = setInterval(refreshAll, POLL_MS);
+  }
+  function stopPolling(){
+    if(pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+  }
+
+  // ---------- Actions ----------
+  function kick(id, name){
+    if(!confirm('Kick "'+name+'" from the server?')) return;
+    var fd = new FormData(); fd.append("client_id", id);
+    api("/api/admin/kick", {method:"POST", body:fd}).then(function(){
+      toast('Kicked "'+name+'"', "ok");
+      refreshAll();
+    }).catch(function(e){ toast(e.message || "Kick failed", "err"); });
+  }
+
+  function togglePerm(name, on, inputEl){
+    inputEl.disabled = true;
+    var payload = {}; payload[name] = on;
+    api("/api/admin/permissions", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(payload)
+    }).then(function(d){
+      renderPermissions(d.permissions);
+      toast((PERM_DEFS.find(function(p){return p[0]===name;})[1]) + (on?" enabled":" disabled"), "ok");
+    }).catch(function(e){
+      toast(e.message || "Update failed", "err");
+      inputEl.checked = !on; // revert
+      inputEl.disabled = false;
+    });
+  }
+
+  var chosenFile = null;
+  function updatePushBtn(){
+    var sel = $("pushTarget");
+    $("pushBtn").disabled = !(chosenFile && sel && sel.value && !sel.disabled);
+  }
+
+  function doPush(){
+    var sel = $("pushTarget");
+    if(!chosenFile || !sel.value) return;
+    var fd = new FormData();
+    fd.append("target_id", sel.value);
+    fd.append("file", chosenFile, chosenFile.name);
+    var btn = $("pushBtn");
+    btn.disabled = true; btn.textContent = "Pushing…";
+    api("/api/admin/push", {method:"POST", body:fd}).then(function(r){
+      toast('Pushed "'+chosenFile.name+'" ('+human(r.size)+") — awaiting approval", "ok");
+      // reset file selection
+      chosenFile = null;
+      $("pushFile").value = "";
+      $("fileName").textContent = "Choose a file…";
+      $("fileHint").textContent = "Click to select — client must approve.";
+      $("filePick").classList.remove("has");
+      refreshAll();
+    }).catch(function(e){
+      toast(e.message || "Push failed", "err");
+    }).finally(function(){
+      btn.textContent = "Push to client";
+      updatePushBtn();
+    });
+  }
+
+  // ---------- Wiring ----------
+  $("lockForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var k = $("keyInput").value.trim();
+    if(!k){ $("lockErr").textContent = "Enter an admin key."; return; }
+    tryUnlock(k);
+  });
+  $("lockBtn").addEventListener("click", doLock);
+  $("refreshBtn").addEventListener("click", function(){
+    setStatus("stale","refreshing…"); refreshAll(); loadPermissions();
+  });
+
+  // event delegation: kick buttons
+  $("clientsBody").addEventListener("click", function(e){
+    var b = e.target.closest("[data-kick]");
+    if(b) kick(b.getAttribute("data-kick"), b.getAttribute("data-name"));
+  });
+  // permission toggles
+  $("permsBody").addEventListener("change", function(e){
+    var inp = e.target.closest("[data-perm]");
+    if(inp) togglePerm(inp.getAttribute("data-perm"), inp.checked, inp);
+  });
+  // push target change
+  $("pushTarget").addEventListener("change", function(){ pushSelected = this.value; updatePushBtn(); });
+
+  // file picker
+  var filePick = $("filePick"), pushFile = $("pushFile");
+  filePick.addEventListener("click", function(){ pushFile.click(); });
+  filePick.addEventListener("keydown", function(e){
+    if(e.key === "Enter" || e.key === " "){ e.preventDefault(); pushFile.click(); }
+  });
+  pushFile.addEventListener("change", function(){
+    var f = pushFile.files && pushFile.files[0];
+    if(f){
+      chosenFile = f;
+      $("fileName").textContent = f.name;
+      $("fileHint").textContent = human(f.size);
+      filePick.classList.add("has");
+    } else {
+      chosenFile = null;
+      $("fileName").textContent = "Choose a file…";
+      $("fileHint").textContent = "Click to select — client must approve.";
+      filePick.classList.remove("has");
+    }
+    updatePushBtn();
+  });
+  $("pushForm").addEventListener("submit", function(e){ e.preventDefault(); doPush(); });
+
+  // pause polling when tab hidden, resume + immediate refresh when visible
+  document.addEventListener("visibilitychange", function(){
+    if($("app").style.display === "none") return;
+    if(document.hidden){ stopPolling(); }
+    else if(!pollTimer){ startPolling(); }
+  });
+
+  // ---------- Boot ----------
+  if(adminKey){
+    tryUnlock(adminKey);
+  } else {
+    showLock("");
+  }
+})();
+</script>

@@ -1,0 +1,23 @@
+# File Sharing — dependencies
+#
+# The HTTP/Flask PLATFORM (server_app.py + fileshare_client.py, the headline
+# feature) requires the two packages below. The legacy TCP binary-protocol
+# code (ServerDashboard.py, Client.py, file_transfer.py) still uses only the
+# Python standard library. Python 3.10+ is recommended.
+
+# Platform coordinator server (client web app + admin dashboard + REST/SSE).
+flask>=3.0        # pulls in werkzeug, used by dashboard.py --demo
+
+# Platform client library / CLI (fileshare_client.py) and dashboard --demo.
+requests>=2.28
+
+# Optional: enables the polished dashboard.py UI (banner, tables, colors).
+# Without it, dashboard.py automatically falls back to plain ANSI output.
+rich>=13.0
+
+# Optional: richer system-stats panel in dashboard.py + admin storage panel
+# in the platform (both fall back to stdlib if absent).
+psutil>=5.9
+
+# Test dependency only:
+pytest>=7.0

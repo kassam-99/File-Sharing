@@ -1,0 +1,726 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File Sharing &middot; Client</title>
+<style>
+  :root{
+    --bg:#0b0f17; --bg2:#111726; --panel:#151d2e; --panel2:#1b2437;
+    --border:#25304a; --border2:#2e3b5a;
+    --text:#e6ecf7; --muted:#93a1bd; --faint:#64748b;
+    --accent:#4f8cff; --accent2:#6ea8ff; --accentbg:#14233f;
+    --green:#2fd07a; --red:#ff5c6c; --amber:#ffb038; --purple:#b48cff;
+    --shadow:0 10px 30px rgba(0,0,0,.45);
+    --radius:14px;
+    font-synthesis:none;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:radial-gradient(1200px 600px at 80% -10%,#16223c 0%,transparent 60%),var(--bg);
+    color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:15px; line-height:1.5; -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent2);text-decoration:none}
+  button{font-family:inherit}
+  .hidden{display:none !important}
+
+  /* ---------- Gate (name entry) ---------- */
+  .gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}
+  .gate-card{
+    width:100%;max-width:420px;background:var(--panel);border:1px solid var(--border);
+    border-radius:var(--radius);box-shadow:var(--shadow);padding:32px 28px;text-align:center;
+  }
+  .gate-card .logo{font-size:40px;margin-bottom:6px}
+  .gate-card h1{margin:0 0 4px;font-size:22px}
+  .gate-card p{margin:0 0 22px;color:var(--muted);font-size:14px}
+  .gate-card input{
+    width:100%;padding:13px 15px;border-radius:10px;border:1px solid var(--border2);
+    background:var(--bg2);color:var(--text);font-size:16px;margin-bottom:14px;
+  }
+  .gate-card input:focus{outline:2px solid var(--accent);outline-offset:1px}
+
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    padding:10px 16px;border-radius:10px;border:1px solid var(--border2);
+    background:var(--panel2);color:var(--text);cursor:pointer;font-size:14px;font-weight:600;
+    transition:background .12s,border-color .12s,transform .05s;white-space:nowrap;
+  }
+  .btn:hover{background:#243150;border-color:#38496f}
+  .btn:active{transform:translateY(1px)}
+  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .btn.primary{background:linear-gradient(180deg,var(--accent2),var(--accent));border-color:transparent;color:#04122e}
+  .btn.primary:hover{filter:brightness(1.06)}
+  .btn.good{background:transparent;border-color:#2c6b4c;color:var(--green)}
+  .btn.good:hover{background:#122b20}
+  .btn.bad{background:transparent;border-color:#7a2f3a;color:var(--red)}
+  .btn.bad:hover{background:#2a1216}
+  .btn.sm{padding:6px 11px;font-size:13px}
+  .btn.full{width:100%;padding:12px}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  /* ---------- App shell ---------- */
+  .app{max-width:1220px;margin:0 auto;padding:18px 18px 60px}
+  header.top{
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+    background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+    padding:12px 16px;box-shadow:var(--shadow);margin-bottom:18px;
+  }
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+  .brand .dot.off{background:var(--faint);box-shadow:none}
+  .who{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .who .id{color:var(--muted);font-size:13px}
+  .who .name{font-weight:700}
+  .pill{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--accentbg);color:var(--accent2);border:1px solid var(--border2)}
+
+  .grid{display:grid;grid-template-columns:1.35fr .95fr;gap:18px;align-items:start}
+  .col-stack{display:flex;flex-direction:column;gap:18px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .panel > h2{
+    margin:0;padding:14px 16px;font-size:14px;letter-spacing:.04em;text-transform:uppercase;
+    color:var(--muted);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;
+  }
+  .panel > h2 .count{margin-left:auto;font-size:12px;background:var(--bg2);border:1px solid var(--border2);
+    color:var(--muted);padding:2px 9px;border-radius:999px;letter-spacing:0}
+  .panel .body{padding:14px 16px}
+
+  /* ---------- Breadcrumb / files ---------- */
+  .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-bottom:12px;font-size:13px}
+  .crumbs .crumb{padding:4px 9px;border-radius:8px;background:var(--bg2);border:1px solid var(--border2);
+    color:var(--accent2);cursor:pointer}
+  .crumbs .crumb:hover{background:#22314f}
+  .crumbs .crumb.current{color:var(--text);cursor:default;background:transparent;border-color:transparent}
+  .crumbs .sep{color:var(--faint)}
+
+  .flist{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+  .frow{display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid var(--border)}
+  .frow:last-child{border-bottom:none}
+  .frow:hover{background:var(--panel2)}
+  .frow .ic{font-size:18px;width:22px;text-align:center;flex:none}
+  .frow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .frow .nm.dir{color:var(--accent2);cursor:pointer;font-weight:600}
+  .frow .nm.dir:hover{text-decoration:underline}
+  .frow .meta{color:var(--faint);font-size:12px;flex:none;text-align:right}
+  .frow .meta .sz{color:var(--muted)}
+  .frow .act{flex:none}
+
+  .dropzone{
+    margin-top:14px;border:1.5px dashed var(--border2);border-radius:12px;padding:18px;
+    text-align:center;color:var(--muted);cursor:pointer;transition:border-color .12s,background .12s;
+  }
+  .dropzone:hover{border-color:var(--accent)}
+  .dropzone.drag{border-color:var(--accent);background:var(--accentbg);color:var(--text)}
+  .dropzone .big{font-size:15px;color:var(--text);font-weight:600}
+  .dropzone .small{font-size:12px;margin-top:3px}
+  .uprog{margin-top:10px;height:6px;background:var(--bg2);border-radius:999px;overflow:hidden;border:1px solid var(--border2)}
+  .uprog > i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .15s}
+
+  /* ---------- Peers ---------- */
+  .peer{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid var(--border);
+    border-radius:10px;margin-bottom:9px;background:var(--panel2)}
+  .peer:last-child{margin-bottom:0}
+  .peer .st{width:9px;height:9px;border-radius:50%;flex:none;background:var(--faint)}
+  .peer .st.on{background:var(--green);box-shadow:0 0 8px var(--green)}
+  .peer .info{flex:1;min-width:0}
+  .peer .info .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .peer .info .ip{color:var(--faint);font-size:12px}
+  .peer .me{font-size:11px;background:var(--accentbg);border:1px solid var(--border2);color:var(--accent2);
+    padding:2px 8px;border-radius:999px;flex:none}
+
+  /* ---------- Transfers ---------- */
+  .tcard{border:1px solid var(--border);border-radius:11px;padding:12px;margin-bottom:11px;background:var(--panel2)}
+  .tcard:last-child{margin-bottom:0}
+  .tcard.push{border-color:#4b3a78;background:linear-gradient(180deg,#221a3a,var(--panel2))}
+  .tcard .th{display:flex;align-items:center;gap:9px;margin-bottom:7px}
+  .tcard .th .fn{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+  .tcard .th .fn .fic{margin-right:6px}
+  .tcard .sub{color:var(--muted);font-size:13px;margin-bottom:10px}
+  .tcard .sub b{color:var(--text)}
+  .tcard .acts{display:flex;gap:8px;flex-wrap:wrap}
+  .tag{font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 9px;border-radius:999px;flex:none;text-transform:uppercase}
+  .tag.server{background:#2c2350;color:var(--purple);border:1px solid #46367e}
+  .tag.p2p{background:#12283f;color:var(--accent2);border:1px solid var(--border2)}
+  .status{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;text-transform:capitalize;flex:none}
+  .status.pending{background:#3a2f14;color:var(--amber)}
+  .status.approved{background:#12314a;color:var(--accent2)}
+  .status.delivered{background:#123020;color:var(--green)}
+  .status.rejected,.status.cancelled{background:#301419;color:var(--red)}
+
+  .empty{color:var(--faint);text-align:center;padding:20px 8px;font-size:14px}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tab{flex:1;text-align:center;padding:8px;border-radius:9px;border:1px solid var(--border2);
+    background:var(--bg2);color:var(--muted);cursor:pointer;font-size:13px;font-weight:600}
+  .tab.active{background:var(--accentbg);color:var(--accent2);border-color:var(--accent)}
+  .tab .n{margin-left:6px;font-size:11px;opacity:.85}
+
+  /* ---------- Toasts ---------- */
+  .toasts{position:fixed;right:16px;bottom:16px;display:flex;flex-direction:column;gap:10px;z-index:80;max-width:min(360px,90vw)}
+  .toast{
+    background:var(--panel);border:1px solid var(--border2);border-left:4px solid var(--accent);
+    border-radius:11px;padding:12px 14px;box-shadow:var(--shadow);animation:slidein .2s ease;
+  }
+  .toast.offer{border-left-color:var(--amber)}
+  .toast.ok{border-left-color:var(--green)}
+  .toast.err{border-left-color:var(--red)}
+  .toast .tt{font-weight:700;margin-bottom:2px;font-size:14px}
+  .toast .tm{color:var(--muted);font-size:13px;word-break:break-word}
+  @keyframes slidein{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+
+  .banner{background:var(--red);color:#fff;padding:12px 16px;border-radius:11px;margin-bottom:16px;
+    display:flex;align-items:center;gap:12px;box-shadow:var(--shadow)}
+  .banner .btn{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.3);color:#fff}
+
+  .connlost{font-size:12px;color:var(--amber)}
+</style>
+</head>
+<body>
+
+<!-- ===== Name gate ===== -->
+<div id="gate" class="gate">
+  <form class="gate-card" id="gateForm" autocomplete="off">
+    <div class="logo">&#128225;</div>
+    <h1>File Sharing</h1>
+    <p>Choose a display name to connect to this server.</p>
+    <input id="nameInput" type="text" maxlength="40" placeholder="e.g. Kassam's laptop" aria-label="Display name" required>
+    <button class="btn primary full" type="submit" id="joinBtn">Connect</button>
+    <div id="gateErr" class="hidden" style="color:var(--red);margin-top:12px;font-size:13px"></div>
+  </form>
+</div>
+
+<!-- ===== Main app ===== -->
+<div id="app" class="app hidden">
+  <div id="kickBanner" class="banner hidden">
+    <span>&#9888;&#65039;</span>
+    <div style="flex:1"><b>You were disconnected by the administrator.</b><div style="font-size:13px;opacity:.9">Your session has ended.</div></div>
+    <button class="btn" onclick="location.reload()">Reconnect</button>
+  </div>
+
+  <header class="top">
+    <div class="brand">
+      <span class="dot" id="liveDot" title="live connection"></span>
+      <span>&#128225; File Sharing</span>
+    </div>
+    <div class="who">
+      <span id="connState" class="connlost hidden">reconnecting&hellip;</span>
+      <span class="id">connected as</span>
+      <span class="name" id="whoName">&hellip;</span>
+      <span class="pill" id="whoId"></span>
+      <button class="btn sm" id="logoutBtn">Log out</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- Left: server files -->
+    <div class="panel" id="filesPanel">
+      <h2>&#128193; Server files <span class="count" id="filesCount">0</span></h2>
+      <div class="body">
+        <div class="crumbs" id="crumbs"></div>
+        <ul class="flist" id="fileList"></ul>
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Upload files to current folder">
+          <div class="big">&#11014;&#65039; Drop files here to upload</div>
+          <div class="small">or click to choose &mdash; uploads to the current folder</div>
+        </div>
+        <div class="uprog hidden" id="uprog"><i></i></div>
+        <input type="file" id="uploadInput" multiple class="hidden">
+      </div>
+    </div>
+
+    <!-- Right: peers + transfers -->
+    <div class="col-stack">
+      <div class="panel">
+        <h2>&#128101; Peers <span class="count" id="peersCount">0</span></h2>
+        <div class="body" id="peersBody">
+          <div class="empty">No peers yet.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>&#128260; Transfers</h2>
+        <div class="body">
+          <div class="tabs">
+            <div class="tab active" data-tab="in" id="tabIn" role="button" tabindex="0">Incoming<span class="n" id="inN">0</span></div>
+            <div class="tab" data-tab="out" id="tabOut" role="button" tabindex="0">Outgoing<span class="n" id="outN">0</span></div>
+          </div>
+          <div id="inbox"></div>
+          <div id="outbox" class="hidden"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- hidden input used for peer sends -->
+<input type="file" id="peerSendInput" class="hidden">
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+"use strict";
+(function(){
+  const LS = "fileshare_client_v1";
+  let session = null;      // {client_id, token, name}
+  let selfId = null;
+  let curPath = "";        // current server folder (relative)
+  let es = null;           // EventSource
+  let esOk = false;
+  let hbTimer=null, pollTimer=null;
+  let sendTargetId = null; // peer id awaiting a file pick
+  const seenOffers = new Set();
+
+  const $ = s => document.querySelector(s);
+  const el = (t,c)=>{const e=document.createElement(t);if(c)e.className=c;return e;};
+
+  // ---------- helpers ----------
+  function saveSession(){ localStorage.setItem(LS, JSON.stringify(session)); }
+  function loadSession(){ try{ return JSON.parse(localStorage.getItem(LS)||"null"); }catch(_){ return null; } }
+  function clearSession(){ localStorage.removeItem(LS); session=null; }
+
+  function fmtSize(n){
+    if(!n) return "0 B";
+    const u=["B","KB","MB","GB","TB"]; let i=Math.floor(Math.log(n)/Math.log(1024));
+    i=Math.min(i,u.length-1);
+    return (n/Math.pow(1024,i)).toFixed(i?1:0)+" "+u[i];
+  }
+  function fmtTime(iso){
+    if(!iso) return "";
+    const d=new Date(iso); if(isNaN(d)) return iso;
+    return d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
+  }
+  function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+  // token as query param for header-less requests (EventSource, anchor downloads)
+  function q(params){
+    const p=new URLSearchParams(params||{});
+    p.set("token", session.token);
+    return p.toString();
+  }
+
+  async function api(path, opts){
+    opts = opts || {};
+    opts.headers = Object.assign({}, opts.headers||{});
+    if(session && session.token) opts.headers["X-Client-Token"]=session.token;
+    let r;
+    try{ r = await fetch(path, opts); }
+    catch(e){ throw new Error("network error: "+e.message); }
+    let data=null;
+    const ct=r.headers.get("content-type")||"";
+    if(ct.includes("application/json")){ try{ data=await r.json(); }catch(_){} }
+    if(!r.ok){
+      const msg=(data&&data.error)?data.error:("HTTP "+r.status);
+      const err=new Error(msg); err.status=r.status; throw err;
+    }
+    return data;
+  }
+
+  // ---------- toasts ----------
+  function toast(title, msg, kind){
+    const box=$("#toasts");
+    const t=el("div","toast"+(kind?" "+kind:""));
+    t.innerHTML="<div class='tt'>"+esc(title)+"</div>"+(msg?"<div class='tm'>"+esc(msg)+"</div>":"");
+    box.appendChild(t);
+    setTimeout(()=>{ t.style.transition="opacity .3s"; t.style.opacity="0"; setTimeout(()=>t.remove(),300); }, kind==="offer"?9000:4500);
+  }
+
+  // ================= AUTH =================
+  async function doRegister(name){
+    const data = await api("/api/register",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name:name})
+    });
+    session={client_id:data.client_id, token:data.token, name:data.name};
+    saveSession();
+  }
+
+  async function startSession(){
+    $("#gate").classList.add("hidden");
+    $("#app").classList.remove("hidden");
+    $("#whoName").textContent=session.name;
+    $("#whoId").textContent="#"+session.client_id;
+    // verify token still valid via a heartbeat; if 401, re-gate
+    try{ await api("/api/heartbeat",{method:"POST"}); }
+    catch(e){
+      if(e.status===401){ clearSession(); location.reload(); return; }
+    }
+    startHeartbeat();
+    connectEvents();
+    startPolling();
+    refreshAll();
+  }
+
+  function startHeartbeat(){
+    if(hbTimer) clearInterval(hbTimer);
+    hbTimer=setInterval(async()=>{
+      try{ await api("/api/heartbeat",{method:"POST"}); setConn(true); }
+      catch(e){ if(e.status===401){ handleKicked(); } else { setConn(false); } }
+    }, 10000);
+  }
+
+  function setConn(ok){
+    $("#liveDot").classList.toggle("off", !ok);
+    $("#connState").classList.toggle("hidden", ok);
+  }
+
+  async function logout(){
+    try{ await api("/api/logout",{method:"POST"}); }catch(_){}
+    teardown(); clearSession(); location.reload();
+  }
+
+  function teardown(){
+    if(hbTimer) clearInterval(hbTimer);
+    if(pollTimer) clearInterval(pollTimer);
+    if(es){ es.close(); es=null; }
+  }
+
+  function handleKicked(){
+    teardown(); clearSession();
+    $("#kickBanner").classList.remove("hidden");
+    $("#app").querySelectorAll(".grid").forEach(x=>{ x.style.opacity=".4"; x.style.pointerEvents="none"; });
+    setConn(false);
+    toast("Disconnected","The administrator removed your session.","err");
+  }
+
+  // ================= SSE / POLLING =================
+  function connectEvents(){
+    if(es) es.close();
+    try{
+      es=new EventSource("/api/events?"+q());
+      es.onopen=()=>{ esOk=true; setConn(true); };
+      es.onmessage=(e)=>{
+        let ev; try{ ev=JSON.parse(e.data); }catch(_){ return; }
+        handleEvent(ev);
+      };
+      es.onerror=()=>{ esOk=false; /* browser auto-reconnects; polling covers the gap */ };
+    }catch(_){ esOk=false; }
+  }
+
+  function handleEvent(ev){
+    switch(ev.type){
+      case "offer":
+        if(!seenOffers.has(ev.transfer_id)){
+          seenOffers.add(ev.transfer_id);
+          const who=ev.kind==="server_push"?"the SERVER":(ev.sender_name||"a peer");
+          toast("Incoming file from "+who, ev.filename+" ("+fmtSize(ev.size)+") — approval needed", "offer");
+        }
+        refreshInbox(); break;
+      case "transfer_update":
+        refreshOutbox(); refreshInbox(); break;
+      case "peers_changed":
+        refreshPeers(); break;
+      case "kicked":
+        handleKicked(); break;
+    }
+  }
+
+  function startPolling(){
+    if(pollTimer) clearInterval(pollTimer);
+    let n=0;
+    pollTimer=setInterval(()=>{
+      n++;
+      // Always poll transfers (cheap, and the fallback when SSE is down)
+      refreshInbox(); refreshOutbox();
+      // Peers less often; SSE handles the live case
+      if(!esOk || n%3===0) refreshPeers();
+    }, 6000);
+  }
+
+  function refreshAll(){ refreshFiles(curPath); refreshPeers(); refreshInbox(); refreshOutbox(); }
+
+  // ================= SERVER FILES =================
+  async function refreshFiles(path){
+    try{
+      const d=await api("/api/files?"+q({path:path||""}));
+      curPath=d.path||"";
+      renderCrumbs(curPath);
+      renderFiles(d.entries||[]);
+      $("#filesCount").textContent=(d.entries||[]).length;
+    }catch(e){
+      $("#crumbs").innerHTML="";
+      $("#fileList").innerHTML="";
+      const li=el("li","empty"); li.textContent=e.message; $("#fileList").appendChild(li);
+      if(e.status===401) handleKicked();
+    }
+  }
+
+  function renderCrumbs(path){
+    const c=$("#crumbs"); c.innerHTML="";
+    const home=el("span","crumb"+(path?"":" current")); home.textContent="⌂ root";
+    if(path) home.onclick=()=>refreshFiles("");
+    c.appendChild(home);
+    if(!path) return;
+    const parts=path.split("/"); let acc="";
+    parts.forEach((p,i)=>{
+      const sep=el("span","sep"); sep.textContent="›"; c.appendChild(sep);
+      acc = acc?acc+"/"+p:p;
+      const last=i===parts.length-1;
+      const cr=el("span","crumb"+(last?" current":"")); cr.textContent=p;
+      if(!last){ const target=acc; cr.onclick=()=>refreshFiles(target); }
+      c.appendChild(cr);
+    });
+  }
+
+  function renderFiles(entries){
+    const ul=$("#fileList"); ul.innerHTML="";
+    if(curPath){
+      const up=el("li","frow");
+      up.innerHTML="<span class='ic'>↩️</span><span class='nm dir'>.. (up one level)</span>";
+      const parent=curPath.includes("/")?curPath.slice(0,curPath.lastIndexOf("/")):"";
+      up.querySelector(".nm").onclick=()=>refreshFiles(parent);
+      ul.appendChild(up);
+    }
+    if(entries.length===0 && !curPath){
+      const li=el("li","empty"); li.textContent="This folder is empty."; ul.appendChild(li); return;
+    }
+    entries.forEach(e=>{
+      const li=el("li","frow");
+      const full = curPath? curPath+"/"+e.name : e.name;
+      if(e.is_dir){
+        li.innerHTML="<span class='ic'>\u{1F4C1}</span><span class='nm dir'></span><span class='meta'>folder</span>";
+        li.querySelector(".nm").textContent=e.name;
+        li.querySelector(".nm").onclick=()=>refreshFiles(full);
+      }else{
+        li.innerHTML="<span class='ic'>\u{1F4C4}</span><span class='nm'></span>"+
+          "<span class='meta'><span class='sz'>"+fmtSize(e.size)+"</span> · "+esc(fmtTime(e.mtime))+"</span>"+
+          "<span class='act'></span>";
+        li.querySelector(".nm").textContent=e.name;
+        const a=el("a","btn sm"); a.textContent="↓ Download";
+        a.href="/api/download?"+q({path:full}); a.setAttribute("download","");
+        li.querySelector(".act").appendChild(a);
+      }
+      ul.appendChild(li);
+    });
+  }
+
+  // ---- upload ----
+  async function uploadFiles(fileList){
+    const files=Array.from(fileList||[]); if(!files.length) return;
+    const prog=$("#uprog"), bar=prog.querySelector("i");
+    prog.classList.remove("hidden");
+    for(let i=0;i<files.length;i++){
+      await uploadOne(files[i], (p)=>{ bar.style.width=(((i+p)/files.length)*100).toFixed(1)+"%"; });
+    }
+    bar.style.width="100%";
+    setTimeout(()=>{ prog.classList.add("hidden"); bar.style.width="0"; }, 600);
+    refreshFiles(curPath);
+  }
+
+  function uploadOne(file, onProg){
+    return new Promise((resolve)=>{
+      const fd=new FormData();
+      fd.append("file", file, file.name);
+      fd.append("path", curPath);
+      const xhr=new XMLHttpRequest();
+      xhr.open("POST","/api/upload");
+      xhr.setRequestHeader("X-Client-Token", session.token);
+      xhr.upload.onprogress=(e)=>{ if(e.lengthComputable&&onProg) onProg(e.loaded/e.total); };
+      xhr.onload=()=>{
+        let d=null; try{ d=JSON.parse(xhr.responseText); }catch(_){}
+        if(xhr.status>=200&&xhr.status<300){ toast("Uploaded", (d&&d.name?d.name:file.name)+" ("+fmtSize(d?d.size:file.size)+")","ok"); }
+        else{ toast("Upload failed", (d&&d.error)?d.error:("HTTP "+xhr.status),"err"); }
+        resolve();
+      };
+      xhr.onerror=()=>{ toast("Upload failed","network error","err"); resolve(); };
+      xhr.send(fd);
+    });
+  }
+
+  // ================= PEERS =================
+  async function refreshPeers(){
+    try{
+      const d=await api("/api/peers?"+q());
+      selfId=d.self_id;
+      renderPeers(d.peers||[]);
+      $("#peersCount").textContent=(d.peers||[]).length;
+    }catch(e){ if(e.status===401){ handleKicked(); } }
+  }
+
+  function renderPeers(peers){
+    const box=$("#peersBody"); box.innerHTML="";
+    if(!peers.length){ box.innerHTML="<div class='empty'>No peers yet.</div>"; return; }
+    peers.forEach(p=>{
+      const row=el("div","peer");
+      row.innerHTML="<span class='st"+(p.online?" on":"")+"' title='"+(p.online?"online":"offline")+"'></span>"+
+        "<div class='info'><div class='nm'></div><div class='ip'>"+esc(p.ip||"")+"</div></div>";
+      row.querySelector(".nm").textContent=p.name;
+      if(p.is_self){
+        const me=el("span","me"); me.textContent="you"; row.appendChild(me);
+      }else{
+        const b=el("button","btn sm"); b.textContent="↗ Send file";
+        b.disabled=!p.online;
+        b.onclick=()=>{ sendTargetId=p.id; $("#peerSendInput").click(); };
+        row.appendChild(b);
+      }
+      box.appendChild(row);
+    });
+  }
+
+  async function sendFileToPeer(targetId, file){
+    const fd=new FormData();
+    fd.append("file", file, file.name);
+    fd.append("target_id", targetId);
+    try{
+      await api("/api/transfer/offer",{method:"POST",body:fd});
+      toast("Offer sent", file.name+" — waiting for approval","ok");
+      refreshOutbox(); switchTab("out");
+    }catch(e){ toast("Send failed", e.message, "err"); }
+  }
+
+  // ================= TRANSFERS =================
+  async function refreshInbox(){
+    try{
+      const d=await api("/api/transfer/inbox?"+q());
+      renderInbox(d.offers||[]);
+      $("#inN").textContent=(d.offers||[]).length;
+    }catch(e){ if(e.status===401) handleKicked(); }
+  }
+  async function refreshOutbox(){
+    try{
+      const d=await api("/api/transfer/outbox?"+q());
+      renderOutbox(d.offers||[]);
+      const active=(d.offers||[]).filter(o=>o.status==="pending"||o.status==="approved").length;
+      $("#outN").textContent=active;
+    }catch(e){ if(e.status===401) handleKicked(); }
+  }
+
+  function transferCardHead(o){
+    const push=o.kind==="server_push";
+    const tag=push?"<span class='tag server'>from server</span>":"<span class='tag p2p'>peer</span>";
+    const fn=el("span","fn"); fn.innerHTML="<span class='fic'>"+(push?"\u{1F4E5}":"\u{1F4C4}")+"</span>";
+    fn.appendChild(document.createTextNode(o.filename));
+    const th=el("div","th"); th.appendChild(fn);
+    th.insertAdjacentHTML("beforeend",tag);
+    return th;
+  }
+
+  function renderInbox(offers){
+    const box=$("#inbox"); box.innerHTML="";
+    if(!offers.length){ box.innerHTML="<div class='empty'>No incoming offers.</div>"; return; }
+    offers.forEach(o=>{
+      const c=el("div","tcard"+(o.kind==="server_push"?" push":""));
+      c.appendChild(transferCardHead(o));
+      const sub=el("div","sub");
+      sub.innerHTML="From <b></b> · "+fmtSize(o.size)+" · <span class='status "+o.status+"'>"+o.status+"</span>";
+      sub.querySelector("b").textContent=o.sender_name;
+      c.appendChild(sub);
+      const acts=el("div","acts");
+      if(o.status==="pending"){
+        const ap=el("button","btn good sm"); ap.textContent="✓ Approve";
+        ap.onclick=()=>approveOffer(o, ap);
+        const rj=el("button","btn bad sm"); rj.textContent="✗ Reject";
+        rj.onclick=()=>rejectOffer(o, rj);
+        acts.appendChild(ap); acts.appendChild(rj);
+      }else if(o.status==="approved"){
+        const dl=el("a","btn primary sm"); dl.textContent="↓ Download now";
+        dl.href="/api/transfer/"+o.id+"/download?"+q(); dl.setAttribute("download","");
+        dl.onclick=()=>{ setTimeout(refreshInbox,1500); };
+        acts.appendChild(dl);
+      }
+      c.appendChild(acts);
+      box.appendChild(c);
+    });
+  }
+
+  async function approveOffer(o, btn){
+    btn.disabled=true;
+    try{
+      await api("/api/transfer/"+o.id+"/approve",{method:"POST"});
+      // auto-trigger the download once approved
+      const a=el("a"); a.href="/api/transfer/"+o.id+"/download?"+q(); a.setAttribute("download","");
+      document.body.appendChild(a); a.click(); a.remove();
+      toast("Approved","Downloading "+o.filename+"…","ok");
+      setTimeout(refreshInbox, 1500);
+    }catch(e){ btn.disabled=false; toast("Approve failed", e.message, "err"); refreshInbox(); }
+  }
+  async function rejectOffer(o, btn){
+    btn.disabled=true;
+    try{ await api("/api/transfer/"+o.id+"/reject",{method:"POST"}); toast("Rejected",o.filename,"err"); refreshInbox(); }
+    catch(e){ btn.disabled=false; toast("Reject failed", e.message, "err"); }
+  }
+
+  function renderOutbox(offers){
+    const box=$("#outbox"); box.innerHTML="";
+    if(!offers.length){ box.innerHTML="<div class='empty'>You haven't sent anything.</div>"; return; }
+    offers.slice().reverse().forEach(o=>{
+      const c=el("div","tcard");
+      const th=el("div","th");
+      const fn=el("span","fn"); fn.innerHTML="<span class='fic'>\u{1F4C4}</span>";
+      fn.appendChild(document.createTextNode(o.filename));
+      const st=el("span","status "+o.status); st.textContent=o.status;
+      th.appendChild(fn); th.appendChild(st); c.appendChild(th);
+      const sub=el("div","sub"); sub.innerHTML="To <b></b> · "+fmtSize(o.size)+" · "+esc(fmtTime(o.created_at));
+      sub.querySelector("b").textContent=o.target_name; c.appendChild(sub);
+      if(o.status==="pending"||o.status==="approved"){
+        const acts=el("div","acts");
+        const cn=el("button","btn sm"); cn.textContent="Cancel";
+        cn.onclick=()=>cancelOffer(o, cn);
+        acts.appendChild(cn); c.appendChild(acts);
+      }
+      box.appendChild(c);
+    });
+  }
+  async function cancelOffer(o, btn){
+    btn.disabled=true;
+    try{ await api("/api/transfer/"+o.id+"/cancel",{method:"POST"}); refreshOutbox(); }
+    catch(e){ btn.disabled=false; toast("Cancel failed", e.message, "err"); }
+  }
+
+  // ================= WIRING =================
+  $("#gateForm").addEventListener("submit", async (ev)=>{
+    ev.preventDefault();
+    const name=$("#nameInput").value.trim();
+    if(!name) return;
+    const btn=$("#joinBtn"); btn.disabled=true; btn.textContent="Connecting…";
+    $("#gateErr").classList.add("hidden");
+    try{ await doRegister(name); await startSession(); }
+    catch(e){
+      $("#gateErr").textContent=e.message; $("#gateErr").classList.remove("hidden");
+      btn.disabled=false; btn.textContent="Connect";
+    }
+  });
+
+  $("#logoutBtn").addEventListener("click", logout);
+
+  // tabs
+  function switchTab(t){
+    $("#tabIn").classList.toggle("active",t==="in");
+    $("#tabOut").classList.toggle("active",t==="out");
+    $("#inbox").classList.toggle("hidden",t!=="in");
+    $("#outbox").classList.toggle("hidden",t!=="out");
+  }
+  $("#tabIn").addEventListener("click",()=>switchTab("in"));
+  $("#tabOut").addEventListener("click",()=>switchTab("out"));
+  $("#tabIn").addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();switchTab("in");}});
+  $("#tabOut").addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){e.preventDefault();switchTab("out");}});
+
+  // upload input + dropzone
+  $("#uploadInput").addEventListener("change",(e)=>{ uploadFiles(e.target.files); e.target.value=""; });
+  const dz=$("#dropzone");
+  dz.addEventListener("click",()=>$("#uploadInput").click());
+  dz.addEventListener("keydown",(e)=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); $("#uploadInput").click(); }});
+  ["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,(e)=>{ e.preventDefault(); dz.classList.add("drag"); }));
+  ["dragleave","drop"].forEach(ev=>dz.addEventListener(ev,(e)=>{ e.preventDefault(); dz.classList.remove("drag"); }));
+  dz.addEventListener("drop",(e)=>{ if(e.dataTransfer&&e.dataTransfer.files) uploadFiles(e.dataTransfer.files); });
+
+  // peer send file picker
+  $("#peerSendInput").addEventListener("change",(e)=>{
+    const f=e.target.files&&e.target.files[0];
+    if(f&&sendTargetId) sendFileToPeer(sendTargetId, f);
+    sendTargetId=null; e.target.value="";
+  });
+
+  // ================= BOOT =================
+  window.addEventListener("beforeunload",()=>{ if(es) es.close(); });
+  (function boot(){
+    session=loadSession();
+    if(session&&session.token){ startSession(); }
+    else{ $("#nameInput").focus(); }
+  })();
+})();
+</script>
+</body>
+</html>
